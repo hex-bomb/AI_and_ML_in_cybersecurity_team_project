@@ -39,6 +39,8 @@ export interface VoiceLayer {
   $voiceTranscript: Store<string>;
   $voiceError: Store<string | null>;
   $voiceLevel: Store<number>;
+  /** True while the microphone is off but the final segment is still transcribing. */
+  $voiceStopping: Store<boolean>;
   $voiceLoadProgress: Store<{ status: string; progress?: number } | null>;
   voiceStartRequested: EventCallable<void>;
   voiceStopRequested: EventCallable<void>;
@@ -108,6 +110,8 @@ export const withVoiceInput = <T extends ChatCoreModel<any>>(
   const voiceTranscriptCleared = createEvent();
 
   const voiceStarted = createEvent();
+  const voiceStopStarted = createEvent();
+  const voiceStopped = createEvent();
   const voiceTranscribing = createEvent();
   const voiceResumed = createEvent();
   const voiceSegmentAdded = createEvent<string>();
@@ -160,7 +164,11 @@ export const withVoiceInput = <T extends ChatCoreModel<any>>(
     }
   });
 
-  const flushSegment = (current: Session, force = false): void => {
+  const flushSegment = (
+    current: Session,
+    force = false,
+    quiet = false
+  ): void => {
     if (current.cancelled || current.failed || current.samples === 0) return;
     if (!force && current.inflight >= 2) return;
     const durationMs = (current.samples / FRAME_RATE) * 1000;
@@ -171,7 +179,7 @@ export const withVoiceInput = <T extends ChatCoreModel<any>>(
     current.samples = 0;
 
     current.inflight += 1;
-    current.emitTranscribing();
+    if (!quiet) current.emitTranscribing();
 
     current.chain = current.chain
       .then(() => current.transcriber.transcribe(audio))
@@ -314,13 +322,15 @@ export const withVoiceInput = <T extends ChatCoreModel<any>>(
     current.stopped = true;
     clearTimers(current);
 
+    // The mic is off already: release the UI now, while the last segment is
+    // transcribed. The transcript store is filled when the chain settles.
+    voiceStopStarted();
     try {
       current.recorder.stop();
     } catch (error) {
       current.emitFailed(describeError(error));
     }
-
-    flushSegment(current, true);
+    flushSegment(current, true, true);
     await current.chain;
 
     const text = current.segments.join(" ").replace(/\s+/g, " ").trim();
@@ -341,8 +351,14 @@ export const withVoiceInput = <T extends ChatCoreModel<any>>(
     .on(voiceStarted, () => "recording" as const)
     .on(voiceTranscribing, () => "transcribing" as const)
     .on(voiceResumed, () => "recording" as const)
+    .on(voiceStopStarted, () => "idle" as const)
     .on(voiceCancelRequested, () => "idle" as const)
     .on(voiceFailed, () => "error" as const)
+    .reset([model.sessionClosed, model.contextChanged]);
+
+  const $voiceStopping = createStore(false)
+    .on(voiceStopStarted, () => true)
+    .on([voiceStopped, voiceCancelRequested, voiceFailed], () => false)
     .reset([model.sessionClosed, model.contextChanged]);
 
   const $voicePartial = createStore("")
@@ -393,6 +409,7 @@ export const withVoiceInput = <T extends ChatCoreModel<any>>(
   });
 
   sample({ clock: stopRequested, target: stopVoiceFx });
+  sample({ clock: stopVoiceFx.finally, target: voiceStopped });
   sample({ clock: voiceCancelRequested, target: cancelVoiceFx });
 
   sample({
@@ -423,6 +440,7 @@ export const withVoiceInput = <T extends ChatCoreModel<any>>(
     $voiceTranscript,
     $voiceError,
     $voiceLevel,
+    $voiceStopping,
     $voiceLoadProgress,
     voiceStartRequested,
     voiceStopRequested,

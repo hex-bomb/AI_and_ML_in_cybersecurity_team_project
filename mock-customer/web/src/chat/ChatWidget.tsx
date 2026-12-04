@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { createStore } from "effector";
 import type {
   Chat as ChatRecord,
@@ -29,6 +30,7 @@ import { bot, useChatSession, useStore, type ChatPrefill } from "./useChat";
 const $noSuggestions = createStore<FaqItem[]>([]);
 const $voiceIdle = createStore<VoiceStatus>("idle");
 const $voiceEmpty = createStore("");
+const $voiceNotStopping = createStore(false);
 const $voiceNoProgress = createStore<{
   status: string;
   progress?: number;
@@ -88,11 +90,18 @@ function ChatPanel({ onClose }: { onClose: () => void }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const injectedVoice = useRef("");
+  const [toolsEl, setToolsEl] = useState<HTMLElement | null>(null);
   const voiceStatus = useStore(bot.$voiceStatus ?? $voiceIdle);
   const voiceTranscript = useStore(bot.$voiceTranscript ?? $voiceEmpty);
   const voicePartial = useStore(bot.$voicePartial ?? $voiceEmpty);
   const voiceLoad = useStore(bot.$voiceLoadProgress ?? $voiceNoProgress);
+  const voiceStopping = useStore(bot.$voiceStopping ?? $voiceNotStopping);
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+  // The mic belongs next to the attach button, inside the composer toolbar.
+  useEffect(() => {
+    const input = panelRef.current?.querySelector('input[type="file"]');
+    setToolsEl(input?.parentElement ?? null);
+  });
   const voiceActive =
     voiceStatus === "starting" ||
     voiceStatus === "recording" ||
@@ -255,26 +264,6 @@ function ChatPanel({ onClose }: { onClose: () => void }) {
                   <Text weight="medium">Aurum Concierge</Text>
                 </Stack>
                 <Stack direction="row" gap="1">
-                  <button
-                    type="button"
-                    className="aurum-voice"
-                    data-active={voiceActive ? "true" : undefined}
-                    aria-pressed={voiceStatus === "recording"}
-                    aria-label={
-                      voiceActive ? "Остановить диктовку" : "Диктовать голосом"
-                    }
-                    title={
-                      voiceActive ? "Остановить диктовку" : "Диктовать голосом"
-                    }
-                    onClick={() =>
-                      voiceActive
-                        ? bot.voiceStopRequested?.()
-                        : bot.voiceStartRequested?.()
-                    }
-                  >
-                    {voiceActive ? <StopGlyph /> : <MicGlyph />}
-                    <span>{voiceActive ? "Стоп" : "Голос"}</span>
-                  </button>
                   <IconButton
                     icon="refresh"
                     label="История чатов"
@@ -318,6 +307,45 @@ function ChatPanel({ onClose }: { onClose: () => void }) {
             </Stack>
           }
         />
+        {toolsEl
+          ? createPortal(
+              <button
+                type="button"
+                className="aurum-voice"
+                data-active={voiceActive ? "true" : undefined}
+                disabled={voiceStopping}
+                aria-pressed={voiceStatus === "recording"}
+                aria-label={
+                  voiceStopping
+                    ? "Обрабатываю запись"
+                    : voiceActive
+                      ? "Остановить диктовку"
+                      : "Диктовать голосом"
+                }
+                title={
+                  voiceStopping
+                    ? "Обрабатываю запись"
+                    : voiceActive
+                      ? "Остановить диктовку"
+                      : "Диктовать голосом"
+                }
+                onClick={() => {
+                  if (voiceStopping) return;
+                  if (voiceActive) bot.voiceStopRequested?.();
+                  else bot.voiceStartRequested?.();
+                }}
+              >
+                {voiceStopping ? (
+                  <Spinner size={16} />
+                ) : voiceActive ? (
+                  <StopGlyph />
+                ) : (
+                  <MicGlyph />
+                )}
+              </button>,
+              toolsEl,
+            )
+          : null}
       </div>
 
       <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>

@@ -161,9 +161,8 @@
 }
 
 .aurum-voice {
+    width: 36px;
     height: 36px;
-    padding: 0 12px;
-    gap: 6px;
     flex: none;
     display: inline-flex;
     align-items: center;
@@ -172,9 +171,6 @@
     border-radius: 999px;
     background: transparent;
     color: var(--tb-text-secondary, #6b7280);
-    font: inherit;
-    font-size: 13px;
-    font-weight: 500;
     cursor: pointer;
     transition:
         background-color 0.15s,
@@ -183,12 +179,18 @@
 
 .aurum-voice:hover {
     color: var(--tb-text-primary, #111827);
-    background: var(--tb-bg-tertiary, rgba(0, 0, 0, 0.05));
+    background: var(--tb-gray-100, rgba(0, 0, 0, 0.05));
 }
 
 .aurum-voice:focus-visible {
     outline: 2px solid currentColor;
     outline-offset: 2px;
+}
+
+.aurum-voice:disabled {
+    cursor: default;
+    color: var(--tb-text-secondary, #6b7280);
+    background: transparent;
 }
 
 .aurum-voice[data-active="true"] {
