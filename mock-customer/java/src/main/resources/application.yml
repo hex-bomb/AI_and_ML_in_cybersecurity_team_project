@@ -1,0 +1,16 @@
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/aurum}
+    username: ${SPRING_DATASOURCE_USERNAME:aurum}
+    password: ${SPRING_DATASOURCE_PASSWORD:aurum}
+
+app:
+  jwt-secret: ${JWT_SECRET:dev-secret}
+  bot-url: ${BOT_URL:http://localhost:8083}
+
+server:
+  port: 8081
+
+logging:
+  level:
+    root: INFO

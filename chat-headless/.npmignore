@@ -1,0 +1,8 @@
+src
+test
+node_modules
+.npm-cache
+*.tsbuildinfo
+tsconfig.json
+tsconfig.build.json
+tsup.config.ts

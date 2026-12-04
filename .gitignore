@@ -1,0 +1,17 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+mock-customer/java/target/
+mock-customer/java/src/main/resources/static/
+.DS_Store
+.pw/
+.build-*.log
+.pgtmp/
+.m2/
+mock-customer/web/.npm-cache/
+*.lance-test/
+**/.fastembed/
+**/.lance-test/
+mock-customer/web/tsconfig.tsbuildinfo

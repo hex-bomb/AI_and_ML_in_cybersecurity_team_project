@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "description": "Готовые UI-блоки (A2UI), которые бот может вернуть вместе с текстом ответа. Блок отрисовывает виджет; неизвестный type или отсутствие required prop отбрасываются.",
+  "components": [
+    {
+      "type": "carCard",
+      "description": "Карточка одного автомобиля. Бери данные только из list_cars.",
+      "props": {
+        "car_id": "number — id автомобиля",
+        "title": "string — бренд и модель",
+        "price": "number — цена в рублях",
+        "mileage_km": "number — пробег",
+        "image_url": "string — url фото",
+        "badges": "string[] — метки, например [\"2023\"]"
+      },
+      "required": ["car_id", "title", "price"]
+    },
+    {
+      "type": "carGrid",
+      "description": "Сетка из 2–6 автомобилей. Бери данные только из list_cars.",
+      "props": {
+        "title": "string — заголовок подборки",
+        "cars": "массив объектов carCard.props"
+      },
+      "required": ["cars"]
+    },
+    {
+      "type": "specs",
+      "description": "Таблица характеристик или условий.",
+      "props": {
+        "title": "string",
+        "rows": "массив {label: string, value: string}"
+      },
+      "required": ["rows"]
+    },
+    {
+      "type": "financing",
+      "description": "Расчёт платежа. Значения только из finance_quote, ничего не считай сам.",
+      "props": {
+        "car_id": "number",
+        "price": "number — стоимость",
+        "down_payment": "number — первый взнос",
+        "months": "number — срок",
+        "rate": "number — ставка, %",
+        "monthly": "number — платёж в месяц"
+      },
+      "required": ["price", "monthly", "months"]
+    },
+    {
+      "type": "sources",
+      "description": "Документы, по которым построен ответ. Только url и title из search_documents.",
+      "props": {
+        "items": "массив {title: string, url: string}"
+      },
+      "required": ["items"]
+    },
+    {
+      "type": "actions",
+      "description": "2–4 быстрых действия. По клику query отправляется как новое сообщение пользователя.",
+      "props": {
+        "items": "массив {label: string, query: string}"
+      },
+      "required": ["items"]
+    },
+    {
+      "type": "notice",
+      "description": "Плашка статуса: нет доступа, ограничение, предупреждение.",
+      "props": {
+        "tone": "info | warning | success",
+        "title": "string",
+        "text": "string"
+      },
+      "required": ["tone", "title", "text"]
+    }
+  ]
+}
