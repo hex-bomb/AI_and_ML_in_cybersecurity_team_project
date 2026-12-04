@@ -167,6 +167,8 @@ from public.app_roles;
 
 Браузер обращается к боту напрямую, поэтому `botUrl` должен быть доступен из браузера, а CORS бота — разрешать origin заказчика. В демо CORS открыт; для пилота ограничьте его в `packages/bot/app/main.py`.
 
+Для бота добавьте внутреннюю ручку `GET /api/cars/search`: query-параметры `brand`, `model`, `body`, `max_price`, `limit`, заголовок `X-Internal-Token`, ответ `{"cars": [...]}`. Бот вызывает её из инструмента `list_cars`, поэтому ему нужны `CUSTOMER_URL` и общий `INTERNAL_TOKEN`. Прямой доступ бота к `crm.cars` больше не используется.
+
 Виджет отправляет JWT в заголовке `X-Actor-ID`. Если ваш API gateway вырезает нестандартные заголовки, включите `Authorization: Bearer <JWT>`: бот принимает оба варианта.
 
 ### 4. Хранение чатов: схема `bot`
@@ -215,12 +217,13 @@ grant usage, select on all sequences in schema bot to aurum_bot;
 
 ### 5. Бизнес-таблицы для инструментов
 
-Два инструмента обращаются к данным заказчика напрямую:
+`list_cars` ходит в ручку заказчика. Остальные инструменты читают PostgreSQL напрямую:
 
-| Инструмент  | Таблица     | Колонки                                                                              |
-| ----------- | ----------- | ------------------------------------------------------------------------------------ |
-| `list_cars` | `crm.cars`  | `id`, `brand`, `model`, `year`, `price`, `mileage_km`, `body`, `image_url`, `status` |
-| `get_lead`  | `crm.leads` | `id`, `user_id`, `car_id`, `status`, `note`, `phone`                                 |
+| Инструмент      | Источник               | Колонки / параметры                                  |
+| --------------- | ---------------------- | ---------------------------------------------------- |
+| `list_cars`     | `GET /api/cars/search` | `brand`, `model`, `body`, `max_price`, `limit`       |
+| `finance_quote` | `crm.cars`             | `id`, `price`                                        |
+| `get_lead`      | `crm.leads`            | `id`, `user_id`, `car_id`, `status`, `note`, `phone` |
 
 Если таких таблиц нет, есть два пути. Первый: создать представления с этими именами и колонками. Второй: убрать инструменты из `crm.roles.tools`; тогда модель их не увидит, а бот продолжит работать с документами. SQL инструментов лежит в `packages/bot/app/tools.py`.
 
@@ -328,6 +331,8 @@ curl -F file=@price-list.pdf \
 
 Корпусные файлы при старте раскладываются по папкам: `public` и `catalog` дают clearance 1, `internal` даёт 2, `vip` даёт 3. Поиск фильтруется внутри LanceDB по условию `collection IN (...) AND clearance <= N`.
 
+PDF без текстового слоя распознаётся через Tesseract (`rus+eng`, язык переопределяется через `OCR_LANG`). Это нужно для сканов: обычный слой текста извлекается напрямую, а страницы-картинки проходят OCR.
+
 Пустой список коллекций возвращает пустой результат, а не все документы. Если поменять `EMBED_MODEL`, размерность вектора не совпадёт с индексом, и сервис попросит очистить `LANCEDB_PATH`.
 
 ## Инструменты
@@ -378,8 +383,8 @@ def warranty_terms(ctx: Principal, vin: str) -> dict:
 `tools.prompt(ctx)` печатает только инструменты роли:
 
 ```python
-def list_cars(max_price: int | None = None, body: str | None = None, brand: str | None = None, limit: int = 4):
-    """Доступные автомобили каталога: цена, пробег, фото."""
+def list_cars(max_price: int | None = None, body: str | None = None, brand: str | None = None, model: str | None = None, limit: int = 4):
+    """Каталог автомобилей в наличии: марка, модель, год, цена, пробег, кузов, двигатель, цвет и фото."""
 ```
 
 `PLAN_SYSTEM` просит блок с языком `python`, литералы, переменные и индексацию, не больше 6 вызовов. `ctx` модель не видит.

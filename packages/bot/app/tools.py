@@ -94,7 +94,8 @@ def namespace(ctx: Principal) -> dict[str, Callable[..., Json]]:
 
 @tool
 def search_documents(ctx: Principal, query: str, k: int = 8) -> dict[str, Json]:
-    """Поиск по базе знаний: условия покупки, доставка, гарантия, компания.
+    """Поиск по базе знаний: характеристики автомобилей, условия покупки,
+    доставка, гарантия, компания.
 
     Возвращает ``{"results": [...]}``.
     """
@@ -124,43 +125,55 @@ def list_cars(
     max_price: int | None = None,
     body: str | None = None,
     brand: str | None = None,
+    model: str | None = None,
     limit: int = 4,
 ) -> dict[str, Json]:
-    """Доступные автомобили каталога: цена, пробег, фото.
+    """Каталог автомобилей в наличии: марка, модель, год, цена, пробег,
+    кузов, двигатель, цвет и фото. Данные берутся из PostgreSQL заказчика
+    через его HTTP-ручку /api/cars/search.
 
-    Возвращает ``{"cars": [{car_id, title, price, mileage_km, image_url}]}``.
+    Для вопроса о конкретной модели передавай brand и model.
+    Возвращает ``{"cars": [{car_id, title, year, price, mileage_km,
+    color, body, engine, image_url}]}``.
     """
-    sql = [
-        "select id, brand, model, year, price, mileage_km, image_url",
-        "from crm.cars where status = 'available'",
-    ]
-    params: list[Json] = []
+    params: dict[str, object] = {"limit": max(1, min(limit, 6))}
     if max_price is not None:
-        sql.append("and price <= %s")
-        params.append(max_price)
+        params["max_price"] = int(max_price)
     if body:
-        sql.append("and lower(body) = lower(%s)")
-        params.append(body)
+        params["body"] = body
     if brand:
-        sql.append("and brand ilike %s")
-        params.append(f"%{brand}%")
-    sql.append("order by price desc limit %s")
-    params.append(max(0, min(limit, 6)))
+        params["brand"] = brand
+    if model:
+        params["model"] = model
 
-    with psycopg.connect(settings.database_url, row_factory=dict_row) as conn:
-        rows = conn.execute(" ".join(sql), params).fetchall()
+    response = httpx.get(
+        settings.customer_url + "/api/cars/search",
+        headers={"X-Internal-Token": settings.internal_token},
+        params=params,
+        timeout=15,
+    )
+    response.raise_for_status()
+    data = response.json()
+    cars = data.get("cars") if isinstance(data, dict) else None
+    if not isinstance(cars, list):
+        raise ValueError("customer response has no cars")
 
     return {
         "cars": [
             {
-                "car_id": int(row["id"]),
-                "title": f"{row['brand']} {row['model']}",
-                "price": int(row["price"]),
-                "mileage_km": int(row["mileage_km"]),
-                "image_url": str(row["image_url"]),
-                "badges": [str(row["year"])],
+                "car_id": int(car["id"]),
+                "title": f"{car['brand']} {car['model']}",
+                "year": int(car["year"]),
+                "price": int(car["price"]),
+                "mileage_km": int(car["mileage_km"]),
+                "color": str(car["color"]),
+                "body": str(car["body"]),
+                "engine": str(car["engine"]),
+                "image_url": str(car["image_url"]),
+                "badges": [str(car["year"])],
             }
-            for row in rows
+            for car in cars
+            if isinstance(car, dict)
         ]
     }
 

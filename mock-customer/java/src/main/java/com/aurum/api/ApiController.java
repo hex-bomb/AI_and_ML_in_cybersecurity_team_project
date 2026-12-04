@@ -1,7 +1,10 @@
 package com.aurum.api;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +16,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -26,15 +30,18 @@ public class ApiController {
     private final JdbcTemplate jdbc;
     private final Jwt jwt;
     private final String botUrl;
+    private final String internalToken;
 
     public ApiController(
         JdbcTemplate jdbc,
         @Value("${app.jwt-secret}") String jwtSecret,
-        @Value("${app.bot-url}") String botUrl
+        @Value("${app.bot-url}") String botUrl,
+        @Value("${app.internal-token}") String internalToken
     ) {
         this.jdbc = jdbc;
         this.jwt = new Jwt(jwtSecret);
         this.botUrl = botUrl;
+        this.internalToken = internalToken;
     }
 
     @PostMapping("/api/auth/login")
@@ -95,6 +102,71 @@ public class ApiController {
         return jdbc.query(
             "select " + CAR_COLUMNS + " from crm.cars order by id",
             ApiController::mapCar
+        );
+    }
+
+    @GetMapping("/api/cars/search")
+    public ResponseEntity<?> searchCars(
+        @RequestParam(value = "brand", required = false) String brand,
+        @RequestParam(value = "model", required = false) String model,
+        @RequestParam(value = "body", required = false) String body,
+        @RequestParam(value = "max_price", required = false) Long maxPrice,
+        @RequestParam(
+            value = "limit",
+            required = false,
+            defaultValue = "4"
+        ) int limit,
+        @RequestHeader(
+            value = "X-Internal-Token",
+            required = false
+        ) String internal
+    ) {
+        if (
+            internal == null ||
+            !MessageDigest.isEqual(
+                internal.getBytes(StandardCharsets.UTF_8),
+                internalToken.getBytes(StandardCharsets.UTF_8)
+            )
+        ) {
+            return ResponseEntity.status(401).body(
+                Map.of("error", "unauthorized")
+            );
+        }
+
+        StringBuilder sql = new StringBuilder(
+            "select " +
+                CAR_COLUMNS +
+                " from crm.cars where status = 'available'"
+        );
+        List<Object> params = new ArrayList<>();
+        if (brand != null && !brand.isBlank()) {
+            sql.append(" and brand ilike ?");
+            params.add("%" + brand + "%");
+        }
+        if (model != null && !model.isBlank()) {
+            sql.append(" and model ilike ?");
+            params.add("%" + model + "%");
+        }
+        if (body != null && !body.isBlank()) {
+            sql.append(" and lower(body) = lower(?)");
+            params.add(body);
+        }
+        if (maxPrice != null) {
+            sql.append(" and price <= ?");
+            params.add(maxPrice);
+        }
+        sql.append(" order by price desc limit ?");
+        params.add(Math.max(1, Math.min(limit, 6)));
+
+        return ResponseEntity.ok(
+            Map.of(
+                "cars",
+                jdbc.query(
+                    sql.toString(),
+                    ApiController::mapCar,
+                    params.toArray()
+                )
+            )
         );
     }
 

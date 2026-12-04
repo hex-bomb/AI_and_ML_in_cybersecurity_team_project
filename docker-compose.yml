@@ -28,6 +28,7 @@ services:
       LANCEDB_PATH: /data/lance
       FASTEMBED_CACHE_PATH: /data/fastembed
       CORPUS_DIR: /app/corpus
+      OCR_LANG: ${OCR_LANG:-rus+eng}
       EMBED_MODEL: ${EMBED_MODEL:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}
     # Internal service: the browser only talks to the bot.
     ports:
@@ -73,6 +74,7 @@ services:
       DATABASE_URL: postgresql://aurum:aurum@db:5432/aurum
       JWT_SECRET: ${JWT_SECRET:-dev-secret}
       DOCUMENTS_URL: http://documents:8082
+      CUSTOMER_URL: http://customer:8081
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal}
       LLM_BASE_URL: http://llm-proxy:8084/v1
       LLM_API_KEY: ${LLM_API_KEY:-none}
@@ -95,6 +97,8 @@ services:
         condition: service_healthy
       llm-proxy:
         condition: service_healthy
+      customer:
+        condition: service_started
 
   customer:
     image: aurum-customer:dev
@@ -107,6 +111,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: aurum
       JWT_SECRET: ${JWT_SECRET:-dev-secret}
       BOT_URL: ${BOT_URL:-http://localhost:8083}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal}
     ports:
       - "8081:8081"
     depends_on:

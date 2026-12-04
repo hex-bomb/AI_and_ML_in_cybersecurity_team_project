@@ -1,3 +1,4 @@
+import hashlib
 import os
 import re
 from pathlib import Path
@@ -62,15 +63,76 @@ def chunk_text(text: str, size: int = 1000, overlap: int = 150) -> list[str]:
     return [chunk for chunk in chunks if chunk.strip()]
 
 
+_TRANSLIT = {
+    "а": "a",
+    "б": "b",
+    "в": "v",
+    "г": "g",
+    "д": "d",
+    "е": "e",
+    "ё": "e",
+    "ж": "zh",
+    "з": "z",
+    "и": "i",
+    "й": "y",
+    "к": "k",
+    "л": "l",
+    "м": "m",
+    "н": "n",
+    "о": "o",
+    "п": "p",
+    "р": "r",
+    "с": "s",
+    "т": "t",
+    "у": "u",
+    "ф": "f",
+    "х": "kh",
+    "ц": "ts",
+    "ч": "ch",
+    "ш": "sh",
+    "щ": "shch",
+    "ъ": "",
+    "ы": "y",
+    "ь": "",
+    "э": "e",
+    "ю": "yu",
+    "я": "ya",
+}
+
+
 def doc_id_for(relative_path: str) -> str:
     """Build a stable document id from a corpus path."""
     stem = str(Path(relative_path).with_suffix(""))
-    return re.sub(r"[^a-z0-9]+", "-", stem.lower()).strip("-")
+    transliterated = "".join(_TRANSLIT.get(char, char) for char in stem.lower())
+    slug = re.sub(r"[^a-z0-9]+", "-", transliterated).strip("-")
+    if slug:
+        return slug
+    return hashlib.sha1(stem.encode("utf-8")).hexdigest()[:12]
 
 
 def _title_for(text: str, name: str) -> str:
     match = re.search(r"^[ \t]*#[ \t]+(.+?)[ \t]*$", text, re.MULTILINE)
     return match.group(1).strip() if match else Path(name).stem
+
+
+def _pdf_text(doc) -> str:
+    """Extract a text layer, falling back to OCR for scanned pages."""
+    text = "\n".join(page.get_text() for page in doc)
+    if len(text.strip()) >= 50:
+        return text
+
+    import io
+
+    import pytesseract
+    from PIL import Image
+
+    lang = os.getenv("OCR_LANG", "rus+eng")
+    pages: list[str] = []
+    for page in doc:
+        pixmap = page.get_pixmap(dpi=200)
+        image = Image.open(io.BytesIO(pixmap.tobytes("png")))
+        pages.append(pytesseract.image_to_string(image, lang=lang))
+    return "\n".join(pages)
 
 
 def _parse(name: str, data: bytes) -> str:
@@ -82,7 +144,7 @@ def _parse(name: str, data: bytes) -> str:
 
         doc = pymupdf.open(stream=data, filetype="pdf")
         try:
-            return "\n".join(page.get_text() for page in doc)
+            return _pdf_text(doc)
         finally:
             doc.close()
     raise ValueError(f"unsupported file type: {suffix or name}")

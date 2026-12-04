@@ -3,5 +3,7 @@ uvicorn[standard]
 lancedb
 fastembed
 pymupdf
+pytesseract
+pillow
 numpy
 python-multipart

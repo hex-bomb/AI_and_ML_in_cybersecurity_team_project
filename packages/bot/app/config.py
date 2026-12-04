@@ -18,6 +18,7 @@ class Settings:
     database_url: str = _env("DATABASE_URL", "postgresql://aurum:aurum@db:5432/aurum")
     jwt_secret: str = _env("JWT_SECRET", "dev-secret")
     documents_url: str = _env("DOCUMENTS_URL", "http://documents:8082")
+    customer_url: str = _env("CUSTOMER_URL", "http://customer:8081")
     internal_token: str = _env("INTERNAL_TOKEN", "dev-internal")
     llm_base_url: str = _env("LLM_BASE_URL", "http://llm-proxy:8084/v1")
     llm_api_key: str = _env("LLM_API_KEY", "none")
